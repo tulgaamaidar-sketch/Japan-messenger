@@ -1,29 +1,23 @@
+import {gmailReady,sendGmail} from './gmail.js';
 import {lineReady,pushLine} from './line.js';
 import {ServiceError} from './ai.js';
 
 const clock = () => Math.floor(Date.now()/1000);
 const stmt = (db,sql,...values) => db.prepare(sql).bind(...values);
 const error = (message,status=400) => {throw new ServiceError(message,status)};
-const timeout = () => AbortSignal.timeout(12000);
+
 
 function destination(channel,input) {
   if(typeof input!=='string') error('通知先を入力してください。');
   let value=input.normalize('NFKC').trim();
   if(channel==='email' && value.length<=254 && /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(value))
     return value.slice(0,value.indexOf('@'))+value.slice(value.indexOf('@')).toLowerCase();
-  if(channel==='sms'){
-    value=value.replace(/[\s()-]/g,'');
-    if(/^0[6789]0\d{8}$/.test(value)) value='+81'+value.slice(1);
-    if(/^\+[1-9]\d{7,14}$/.test(value)) return value;
-  }
-  error(channel==='sms'?'携帯電話番号をご確認ください。海外の番号は国番号から入力してください。':'メールアドレスをご確認ください。');
+  error('メールアドレスをご確認ください。');
 }
 
 function configured(env,channel) {
   try {if(new URL(env.PUBLIC_BASE_URL).protocol!=='https:')return false;} catch{return false;}
-  if(channel==='line')return lineReady(env);
-  return channel==='email'?Boolean(env.RESEND_API_KEY&&env.EMAIL_FROM):
-    Boolean(env.TWILIO_ACCOUNT_SID&&env.TWILIO_AUTH_TOKEN&&env.TWILIO_FROM);
+  return channel==='line'?lineReady(env):channel==='email'&&gmailReady(env);
 }
 
 async function digest(value){
@@ -33,16 +27,8 @@ async function digest(value){
 
 async function send(env,channel,to,subject,body,key){
   if(channel==='line')return pushLine(env,to,body,key);
-  if(channel==='email'){
-    return fetch('https://api.resend.com/emails',{
-      method:'POST',signal:timeout(),headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':key},
-      body:JSON.stringify({from:env.EMAIL_FROM,to:[to],subject,text:body})
-    });
-  }
-  return fetch('https://api.twilio.com/2010-04-01/Accounts/'+encodeURIComponent(env.TWILIO_ACCOUNT_SID)+'/Messages.json',{
-    method:'POST',signal:timeout(),headers:{Authorization:'Basic '+btoa(env.TWILIO_ACCOUNT_SID+':'+env.TWILIO_AUTH_TOKEN)},
-    body:new URLSearchParams({To:to,From:env.TWILIO_FROM,Body:body})
-  });
+  if(channel==='email')return sendGmail(env,to,subject,body);
+  throw new ServiceError('Unsupported channel',400);
 }
 
 export async function contactInfo(db,chat){
@@ -63,25 +49,26 @@ async function takeLimit(db,key,limit,period){
 export async function saveContact(env,chat,data,ip){
   if(data.consent!==true)error('返信通知の利用に同意してください。');
   const channel=data.channel;
+  if(channel!=='email')error('メールまたはLINEをご利用ください。');
   const to=destination(channel,data.destination);
+  if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(to))error('メールアドレスをご確認ください。');
+  if(!configured(env,channel))error('メール通知は準備中です。',503);
   const old=await contactInfo(env.DB,chat);
   if(old?.verified&&old.destination===to&&old.channel===channel)return {status:'verified'};
   await takeLimit(env.DB,'chat:'+chat,1,60);
-  const enabled=configured(env,channel);
-  if(enabled){
+  {
     await takeLimit(env.DB,'to:'+to,5,86400);
     await takeLimit(env.DB,'ip:'+ip,15,3600);
   }
   const challenge=crypto.randomUUID();
   const random=crypto.getRandomValues(new Uint32Array(1))[0];
   const code=String(random%1000000).padStart(6,'0');
-  const hash=enabled?await digest(challenge+':'+code):null;
+  const hash=await digest(challenge+':'+code);
   await env.DB.batch([stmt(env.DB,`INSERT INTO reply_contacts(chat,channel,destination,consent_at,generation,challenge,code_hash,code_until)
     VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(chat) DO UPDATE SET channel=excluded.channel,
     destination=excluded.destination,consent_at=excluded.consent_at,generation=excluded.generation,
     verified_at=NULL,challenge=excluded.challenge,code_hash=excluded.code_hash,code_until=excluded.code_until,tries=0`,
     chat,channel,to,clock(),crypto.randomUUID(),challenge,hash,clock()+600),stmt(env.DB,'DELETE FROM line_pairings WHERE chat=?',chat)]);
-  if(!enabled)return {status:'unconfigured'};
   let response;
   try {response=await send(env,channel,to,'銀河旅行社｜返信通知の確認コード',
     '銀河旅行社の確認コードは '+code+' です（10分間有効）。お心当たりがない場合は、このメッセージを破棄してください。','verify-'+challenge);}
@@ -132,14 +119,13 @@ export async function deliver(env,id,at){
   let state='failed';
   if(configured(env,contact.channel)&&job.expires>at){
     const link=new URL('/customer',env.PUBLIC_BASE_URL);link.hash='reply='+job.return_key;
-    const chars=Array.from(contact.ja);
-    const text=contact.channel==='sms'&&chars.length>60?chars.slice(0,60).join('')+'…':contact.ja;
+    const text=contact.ja;
     const body=contact.channel==='line'?text+'\n\nこのトークでそのままご返信いただけます。\n相談履歴：'+link.href:'銀河旅行社より返信が届きました。\n\n'+text+'\n\n返信を確認・相談を続ける\n'+link.href;
     try{
       const res=await send(env,contact.channel,contact.destination,'銀河旅行社｜ご相談への返信',body,'reply-'+job.return_key);
       const accepted=res.ok||(contact.channel==='line'&&res.status===409&&res.headers.has('x-line-accepted-request-id'));
-      state=accepted?'accepted':res.status===429?'waiting':res.status>=500?(contact.channel!=='sms'?'waiting':'uncertain'):'failed';
-    }catch{state=contact.channel!=='sms'?'waiting':'uncertain';}
+      state=accepted?'accepted':res.status===429?'waiting':res.status>=500?(contact.channel==='line'?'waiting':'uncertain'):'failed';
+    }catch{state=contact.channel==='line'?'waiting':'uncertain';}
   }
   if(state==='waiting'&&job.attempts>=6)state='failed';
   await stmt(db,'UPDATE reply_deliveries SET state=?,due=?,lease=NULL WHERE message=? AND lease=?',
@@ -148,9 +134,9 @@ export async function deliver(env,id,at){
 
 export async function deliverDue(env){
   const db=env.DB,at=clock();
-  // Email requests share a provider idempotency key. SMS acceptance may be ambiguous after a crash.
+  // Only LINE supports a stable retry key. Never resend ambiguous Gmail deliveries.
   await stmt(db,`UPDATE reply_deliveries SET state=CASE WHEN attempts<6 AND expires>? AND
-    EXISTS(SELECT 1 FROM reply_contacts c WHERE c.chat=reply_deliveries.chat AND c.channel IN ('email','line')) THEN 'waiting' ELSE 'uncertain' END,
+    EXISTS(SELECT 1 FROM reply_contacts c WHERE c.chat=reply_deliveries.chat AND c.channel='line') THEN 'waiting' ELSE 'uncertain' END,
     lease=NULL WHERE state='sending' AND due<=?`,at+6*86400,at).run();
   const {results}=await stmt(db,"SELECT message FROM reply_deliveries WHERE state='waiting' AND due<=? ORDER BY due LIMIT 6",at).all();
   await Promise.all(results.map(row=>deliver(env,row.message,at)));

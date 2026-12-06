@@ -24,7 +24,7 @@ test('bilingual conversation, recommendation reuse, guarded attachments and incr
   });
   t.after(()=>runtime.dispose());
   const db=await runtime.getD1Database('DB');
-  for(const f of ['0001_inbox','0002_changed_chats','0003_guest_cursor','0004_reply_notifications','0005_line','0006_line_chat']){
+  for(const f of ['0001_inbox','0002_changed_chats','0003_guest_cursor','0004_reply_notifications','0005_line','0006_line_chat','0007_products']){
     const migration=await readFile('migrations/'+f+'.sql','utf8');
     const statements=migration.match(/CREATE TRIGGER[\s\S]*?END;|(?:CREATE (?!TRIGGER)|ALTER |DROP |INSERT )[\s\S]*?;/g);
     await db.batch(statements.map(s=>db.prepare(s)));
@@ -47,6 +47,17 @@ test('bilingual conversation, recommendation reuse, guarded attachments and incr
   await admin('/api/suggest',{id,message:m.id});assert.equal(calls.length,2);
   const {ja}=await (await admin('/api/translate',{id,text:suggestion.ko})).json();
   assert.equal(JSON.parse(calls.at(-1).input).history[0].text,'予約を確認したいです。');
+  assert.equal((await send('/api/products')).status,401);
+  assert.equal((await (await admin('/api/products')).json()).products.length,9);
+  const product={action:'save',title:'송영',source:'승인 요금표',facts:'2인 합계 15000엔',valid_until:'2099-12-31'};
+  const saved=await (await admin('/api/products',product)).json();
+  const draft={action:'draft',id,message:m.id,product:saved.id,version:1};
+  const answer=await (await admin('/api/products',draft)).json();
+  assert.ok(answer.ko);assert.equal(answer.product.source,product.source);
+  assert.equal(JSON.parse(calls.at(-1).input).current.product.facts,product.facts);
+  await admin('/api/products',{...product,product:saved.id,version:1,valid_until:'2000-01-01'});
+  assert.equal((await admin('/api/products',{...draft,version:2})).status,409);
+  assert.equal((await admin('/api/products',draft)).status,409);
   const outgoing={id,ko:suggestion.ko,ja,nonce:'test-agent'};
   await admin('/api/message',outgoing);await admin('/api/message',outgoing);
   const guest=await (await send('/api/guest?after='+m.id,{headers:{cookie}})).json();

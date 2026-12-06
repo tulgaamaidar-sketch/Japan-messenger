@@ -1,7 +1,7 @@
 (()=>{
   const dialog=$('#contact-dialog'), form=$('#contact-form'), status=$('#contact-status');
   let contact=null, loaded=false, loading=false, acknowledged=0, acknowledging=false;
-  let lineReady=false,pairing=null;
+  let emailReady=false,lineReady=false,pairing=null;
   async function request(path,data){
     const response=await fetch('/api/guest/'+path,data===undefined?{}:{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
@@ -12,11 +12,12 @@
   }
   function display(){
     $('#contact-title').textContent=contact?.verified?'返信通知を設定済み':contact?'連絡先を保存済み・未確認':'返信通知を受け取る';
-    $('#contact-summary').textContent=contact?(contact.channel==='line'?'銀河旅行社 公式LINE':contact.destination):'サイトを離れたあとも、LINE・メール・SMSで返信を受け取れます。';
+    $('#contact-summary').textContent=contact?(contact.channel==='line'?'銀河旅行社 公式LINE':contact.destination):'サイトを離れたあとも、LINE・メールで返信を受け取れます。';
+    if(loaded&&!contact)$('#contact-summary').textContent=lineReady&&emailReady?'LINEまたはメールで返信通知を設定できます。':lineReady?'LINEで返信通知を設定できます。':emailReady?'メールで返信通知を設定できます。':'通知は準備中です。この画面で返信をご確認ください。';
     $('#contact-open').textContent=contact?'設定':'登録する';
   }
   async function refresh(){
-    const state=await request('contact');contact=state.contact;pairing=state.pairing;lineReady=state.lineReady;loaded=true;display();
+    const state=await request('contact');contact=state.contact;pairing=state.pairing;emailReady=state.emailReady;lineReady=state.lineReady;loaded=true;display();
   }
   async function activate(){
     $('#contact-card').hidden=false;
@@ -24,16 +25,16 @@
     loading=true;try{await refresh()}catch{}finally{loading=false}
   }
   function format(){
-    const method=form.elements.method.value,line=method==='line',sms=method==='sms',field=$('#destination');
+    const method=form.elements.method.value,line=method==='line',field=$('#destination');
     const linked=line&&contact?.channel==='line'&&contact.verified;
     $('#destination-field').hidden=line;field.disabled=line;
-    $('#destination-title').textContent=sms?'携帯電話番号':'メールアドレス';
-    field.type=sms?'tel':'email';field.autocomplete=sms?'tel':'email';field.placeholder=sms?'090-1234-5678':'name@example.jp';
+    field.type='email';field.autocomplete='email';field.placeholder='name@example.jp';
     field.value=contact?.channel===method?contact.destination||'':'';
     $('#line-info').hidden=!line;
     $('#line-info').textContent=!lineReady?'公式LINEはただいま準備中です。':linked?'公式LINEと連携済みです。':'担当者の返信が公式LINEに届きます。LINEで送ったメッセージもこの相談に届きます。';
     $('#save-contact').hidden=Boolean(linked);
-    $('#save-contact').disabled=line&&!lineReady;
+    $('#save-contact').disabled=line?!lineReady:!emailReady;
+    if(!line&&!emailReady){$('#line-info').hidden=false;$('#line-info').textContent='メール通知は準備中です。'}
     $('#save-contact').textContent=line?'同意してLINEと連携':contact?.channel===method&&!contact.verified?'確認コードを送信':'同意して登録';
     $('#line-steps').hidden=!(line&&pairing);
     if(line&&pairing){$('#line-chat').href=pairing.url;$('#line-account').textContent=pairing.account;$('#line-ticket').textContent=pairing.text}
@@ -45,7 +46,7 @@
   form.addEventListener('change',e=>{if(e.target.name==='method'){status.textContent='';$('#consent').checked=contact?.channel===form.elements.method.value;format()}});
   $('#contact-open').onclick=async()=>{
     await refresh().catch(()=>{});
-    form.elements.method.value=pairing?'line':contact?.channel||(lineReady?'line':'email');format();
+    form.elements.method.value=pairing||contact?.channel==='line'?'line':contact?.channel==='email'?'email':lineReady?'line':'email';format();
     $('#consent').checked=Boolean(contact||pairing);
     status.textContent=contact?.verified?'現在の通知先は確認済みです。':'';
     dialog.showModal();

@@ -1,3 +1,5 @@
+import {catalog,productAction} from './products.js';
+import {gmailReady} from './gmail.js';
 import { generate, previous, ServiceError } from './ai.js';
 import {lineWebhook,lineReady,startLine,pendingLine,confirmLine} from './line.js';
 import {contactInfo,saveContact,verifyContact,markSeen,redeem,deliverDue,deliver} from './notifications.js';
@@ -168,7 +170,7 @@ async function route(request,env,ctx) {
     }
     const guest=await sql(env.DB,'SELECT id FROM chats WHERE token=?',session(request)).first();
     if(!guest)fail('最初のメッセージを送信してからご登録ください。',404);
-    if(path==='/api/guest/contact' && request.method==='GET')return json({contact:await contactInfo(env.DB,guest.id),lineReady:lineReady(env),pairing:await pendingLine(env,guest.id)});
+    if(path==='/api/guest/contact' && request.method==='GET')return json({contact:await contactInfo(env.DB,guest.id),emailReady:gmailReady(env),lineReady:lineReady(env),pairing:await pendingLine(env,guest.id)});
     if(request.method!=='POST')fail('Method not allowed',405);
     const data=await readJSON(request);
     switch(path){
@@ -202,6 +204,12 @@ async function route(request,env,ctx) {
   }
   if(path==='/'||path==='/index.html'||path.startsWith('/api/')){
     if(!await isAdmin(request,env))return authRequired();
+    if(path==='/api/products'){
+      if(request.method==='GET')return json(await catalog(env.DB));
+      if(request.method!=='POST')fail('Method not allowed',405);
+      if((request.headers.get('Origin')&&request.headers.get('Origin')!==url.origin)||request.headers.get('Content-Type')?.split(';')[0]!=='application/json')fail('Forbidden',403);
+      return json(await productAction(env,await readJSON(request)));
+    }
     if(path==='/api/contact'&&request.method==='GET'){
       const chat=integer(url.searchParams.get('id'));
       const contact=await contactInfo(env.DB,chat);

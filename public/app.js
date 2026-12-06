@@ -40,7 +40,7 @@ function nav(){
  $('#sidebar').innerHTML=`<h1>수신함</h1><div class="side-section">
  ${menu('all',ic('inbox',17))}${menu('unread',ic('mail',17))}${menu('favorite',ic('bookmark',17))}</div>
  <div class="side-section"><h3>채널</h3>${menu('web',svcIcon('web'))}${menu('line',svcIcon('line'))}</div>
- <div class="side-section"><h3>워크스페이스</h3>${pages.slice(1).map(([id,icon,label])=>`<button class="menu-item ${page===id?'chosen':''}" onclick="go('${id}')">${ic(icon,17)}${id==='people'?'고객 목록':label}</button>`).join('')}</div>
+ <div class="side-section"><h3>워크스페이스</h3><button class="menu-item" onclick="productsDialog()">상품 자료</button>${pages.slice(1).map(([id,icon,label])=>`<button class="menu-item ${page===id?'chosen':''}" onclick="go('${id}')">${ic(icon,17)}${id==='people'?'고객 목록':label}</button>`).join('')}</div>
  <div class="side-bottom"><a class="menu-item" target="_blank" rel="noopener" href="/customer">${ic('external',15)}고객용 메신저</a><div class="staff">${agencyAvatar}<div><b>은하수 관리자</b><small><i class="dot"></i>상담 워크스페이스</small></div></div></div>`;
 }
 function toggleMenu(){document.body.classList.remove('info-open');document.body.classList.toggle('nav-open')}
@@ -87,7 +87,7 @@ function renderThreads(){
 function toggleSearch(){showSearch=!showSearch;if(!showSearch)query='';renderThreads();$('#query')?.focus()}
 function setFilter(v){filter=v;const changed=selectInFolder();renderThreads();if(changed){renderConversation();if(active)sync(true)}}
 async function selectChat(id){active=id;if(page!=='inbox'){scope='all';filter='all';query='';showSearch=false;go('inbox')}document.body.classList.add('mobile-chat');renderThreads();renderConversation();if(chat()?.unread){try{await api('read',{id});await sync(true)}catch(e){notify(e.message)}}else await sync(true)}
-const lineStates={waiting:'LINE 재시도 대기',sending:'LINE 발송 중',accepted:'LINE 접수 완료',failed:'LINE 발송 실패',uncertain:'LINE 발송 결과 확인 필요',cancelled:'LINE 발송 취소'};
+const lineStates={waiting:'LINE 재시도 대기',sending:'LINE 발송 중',accepted:'LINE 접수 완료',failed:'LINE 미전송 · 무료 한도와 채널 설정 확인',uncertain:'LINE 발송 결과 확인 필요',cancelled:'LINE 발송 취소'};
 function msgHtml(c,m){
  const agent=m.side==='agent', hasKo=Boolean(m.ko);
  const primary=agent||!hasKo?m.ja:m.ko;
@@ -137,7 +137,11 @@ function renderSuggestion(c) {
  box.hidden=false;
  const key=m.id;
  const item=suggested.get(key);
- box.innerHTML='<div class="rec-heading">'+ic('sparkle',17)+'AI 추천 답변</div><p></p>';
+ box.innerHTML='<div class="rec-heading">'+ic('sparkle',17)+'일반 추천</div><p></p>';
+ const productButton=document.createElement('button');
+ productButton.textContent='상품 자료로 작성';
+ productButton.onclick=()=>productsDialog({id:c.id,message:key});
+ box.firstChild.append(productButton);
  const label=box.querySelector('p');
  if(item?.ko){label.textContent=item.ko;const use=document.createElement('button');use.textContent='답변에 사용';use.onclick=()=>useDraft(item.ko);box.firstChild.append(use);return}
  if(!aiConfigured){label.textContent='OpenAI API 키를 연결하면 이 문의에 맞는 답변이 표시됩니다.';return}

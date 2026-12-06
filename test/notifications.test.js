@@ -18,11 +18,11 @@ test('verified contacts, offline replies, read suppression, resume, retries and 
   const notifications=[],translations=[];
   let aiOnline=true;
   let throttleNext=false;
+  let quota=200,usage=0;
   const lineCalls=[];
   const lineSecret='test-channel-secret';
   const runtime=new Miniflare({modules:true,script:bundled.outputFiles[0].text,compatibilityDate:'2025-06-01',d1Databases:['DB'],r2Buckets:['FILES'],
-    bindings:{OPENAI_API_KEY:'synthetic',LINE_CHANNEL_SECRET:lineSecret,LINE_CHANNEL_ACCESS_TOKEN:'mock-line-token',LINE_OFFICIAL_ID:'@test-travel',ADMIN_PASSWORD:'test',PUBLIC_BASE_URL:'https://travel.example',RESEND_API_KEY:'fake',EMAIL_FROM:'support@example.test',
-      TWILIO_ACCOUNT_SID:'ACtest',TWILIO_AUTH_TOKEN:'fake',TWILIO_FROM:'+10000000000'},
+    bindings:{OPENAI_API_KEY:'synthetic',LINE_CHANNEL_SECRET:lineSecret,LINE_CHANNEL_ACCESS_TOKEN:'mock-line-token',LINE_OFFICIAL_ID:'@test-travel',ADMIN_PASSWORD:'test',PUBLIC_BASE_URL:'https://travel.example',GMAIL_CLIENT_ID:'client',GMAIL_CLIENT_SECRET:'secret',GMAIL_REFRESH_TOKEN:'refresh',GMAIL_FROM:'support@example.test'},
     outboundService:async req=>{
       if(req.url==='https://api.openai.com/v1/responses'){
         const input=JSON.parse((await req.json()).input);
@@ -33,6 +33,9 @@ test('verified contacts, offline replies, read suppression, resume, retries and 
       if(req.url==='https://api-data.line.me/v2/bot/message/1234/content'){
         return new Response(new Uint8Array([137,80,78,71,13,10,26,10]),{headers:{'Content-Type':'image/png'}});
       }
+      if(req.url.endsWith('/bot/info'))return Response.json({basicId:'@test-travel'});
+      if(req.url.endsWith('/message/quota'))return Response.json({type:'limited',value:quota});
+      if(req.url.endsWith('/quota/consumption'))return Response.json({totalUsage:usage});
       if(req.url.startsWith('https://api.line.me/v2/bot/message/')){
         assert.equal(req.headers.get('authorization'),'Bearer mock-line-token');
         const data=await req.json(),retry=req.headers.get('X-Line-Retry-Key');
@@ -41,11 +44,17 @@ test('verified contacts, offline replies, read suppression, resume, retries and 
         if(retry&&lineCalls.some(c=>c!==lineCalls.at(-1)&&c.retry===retry))return new Response('',{status:409,headers:{'X-Line-Accepted-Request-Id':'test-accepted'}});
         return Response.json({});
       }
-      const email=req.url==='https://api.resend.com/emails';
-      assert.ok(email||req.url.includes('api.twilio.com/2010-04-01/Accounts/ACtest/Messages.json'));
-      const payload=email?await req.json():Object.fromEntries(new URLSearchParams(await req.text()));
+      if(req.url==='https://oauth2.googleapis.com/token'){
+        assert.equal(new URLSearchParams(await req.text()).get('refresh_token'),'refresh');
+        return Response.json({access_token:'mock-gmail'});
+      }
+      assert.equal(req.url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+      assert.equal(req.headers.get('authorization'),'Bearer mock-gmail');
+      const mime=Buffer.from((await req.json()).raw,'base64url').toString();
+      assert.match(mime,/From: support@example.test/);
+      assert.match(mime,/To: guest[01]@example.test/);
       if(throttleNext){throttleNext=false;return new Response('',{status:429})}
-      notifications.push({email,body:email?payload.text:payload.Body,to:email?payload.to[0]:payload.To});
+      notifications.push({body:Buffer.from(mime.split('\r\n\r\n')[1],'base64').toString()});
       return Response.json({id:'synthetic'},{status:201});
     }
   });
@@ -60,11 +69,11 @@ test('verified contacts, offline replies, read suppression, resume, retries and 
   async function check(response,status=200){const r=await response,body=await r.json();assert.equal(r.status,status,JSON.stringify(body));return body}
   async function dispatch(){await db.prepare('UPDATE reply_deliveries SET due=unixepoch()-1').run();assert.equal((await send('/test-clock')).status,200)}
   const guests=[];
-  for(const channel of ['email','sms']){
+  for(const n of [0,1]){
     const cookie=(await send('/api/guest')).headers.get('Set-Cookie').split(';')[0],headers={cookie};
     await check(send('/api/guest',{name:'ゲスト',text:'予約できますか？',nonce:crypto.randomUUID()},headers));
     const chat=(await db.prepare('SELECT id FROM chats WHERE token=?').bind(cookie.split('=')[1]).first()).id;
-    const data={channel,destination:channel==='email'?'guest@example.test':'090-0000-0000',consent:true};
+    const data={channel:'email',destination:'guest'+n+'@example.test',consent:true};
     const contact=(action,body)=>send('/api/guest/'+action,body,headers);
     const reply=async text=>{
       const msg={id:chat,nonce:crypto.randomUUID(),ko:'답변',ja:text};
@@ -73,7 +82,7 @@ test('verified contacts, offline replies, read suppression, resume, retries and 
     };
     await check(contact('contact',{...data,consent:false}),400);
     await check(contact('contact',data));const code=notifications.at(-1).body.match(/\b(\d{6})\b/)[1];
-    if(channel==='sms')assert.equal(notifications.at(-1).to,'+819000000000');
+    await check(contact('contact',{...data,channel:'sms',destination:'09000000000'}),400);
     await check(contact('contact',data),429);
     await reply('認証前です。');
     assert.equal(await db.prepare('SELECT count(*) AS n FROM reply_deliveries WHERE chat=?').bind(chat).first('n'),0);
@@ -165,6 +174,11 @@ test('verified contacts, offline replies, read suppression, resume, retries and 
   assert.equal(sent.lineState,'accepted');assert.equal(lineCalls.at(-1).data.to,newcomer.userId);
   const count=lineCalls.length;
   await check(send('/api/message',{id:newChat,toLine:true,ko:'안녕하세요',ja:'こんにちは。',nonce:'direct-reply'},admin));assert.equal(lineCalls.length,count);
+  for(const [limit,used] of [[200,200],[5000,0],[200,-1]]){
+    quota=limit;usage=used;
+    const blocked=await check(send('/api/message',{id:newChat,toLine:true,ko:'제한',ja:'制限',nonce:crypto.randomUUID()},admin));
+    assert.equal(blocked.lineState,'failed');assert.equal(lineCalls.length,count);
+  }
   const blockedAt=Date.now();
   assert.equal((await webhook([{type:'unfollow',source:event.source,timestamp:blockedAt}])).status,200);
   assert.equal((await check(send('/api/guest/contact',null,owner))).contact,null);

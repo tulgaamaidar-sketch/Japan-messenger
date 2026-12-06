@@ -11,6 +11,14 @@ export function lineReady(env){
   try{return Boolean(env.LINE_CHANNEL_SECRET&&env.LINE_CHANNEL_ACCESS_TOKEN&&/^@[\w.-]+$/.test(env.LINE_OFFICIAL_ID)&&new URL(env.PUBLIC_BASE_URL).protocol==='https:');}
   catch{return false;}
 }
+async function checkOfficialId(env){
+  const r=await fetch('https://api.line.me/v2/bot/info',{
+    headers:{Authorization:'Bearer '+env.LINE_CHANNEL_ACCESS_TOKEN},signal:AbortSignal.timeout(6000)
+  });
+  const bot=r.ok?await r.json():{};
+  if(![bot.basicId,bot.premiumId].includes(env.LINE_OFFICIAL_ID))
+    throw new ServiceError('公式LINEのアカウントを確認できません。ウェブ相談をご利用ください。',503);
+}
 function pairingDetails(env,ticket){
   const text='連携 '+ticket;
   return {ticket,text,account:env.LINE_OFFICIAL_ID,url:'https://line.me/R/oaMessage/'+encodeURIComponent(env.LINE_OFFICIAL_ID)+'/?'+encodeURIComponent(text)};
@@ -23,6 +31,7 @@ export async function pendingLine(env,chat){
 export async function startLine(env,chat,data){
   if(!lineReady(env))throw new ServiceError('公式LINEは準備中です。',503);
   if(data.consent!==true)throw new ServiceError('返信通知の利用に同意してください。',400);
+  await checkOfficialId(env);
   const ticket=crypto.randomUUID().replaceAll('-','');
   // Reuse a still-valid pairing when the customer switches apps or taps twice.
   const row=await dbQuery(env,`INSERT INTO line_pairings(chat,ticket,expires,consent_at) VALUES(?,?,unixepoch()+600,unixepoch())
@@ -94,7 +103,22 @@ export async function lineWebhook(env,request,ctx){
   return new Response('OK');
 }
 
-export function pushLine(env,to,body,returnKey){
+export async function pushLine(env,to,body,returnKey){
+  // Only the Japanese 200-message free tier is supported. LINE enforces its
+  // account-wide hard ceiling even if consumption reporting lags or sends race.
+  const read=async suffix=>{
+    const r=await fetch('https://api.line.me/v2/bot/message/quota'+suffix,{
+      headers:{Authorization:'Bearer '+env.LINE_CHANNEL_ACCESS_TOKEN},signal:AbortSignal.timeout(6000)
+    });
+    if(!r.ok)throw new Error('LINE quota unavailable');
+    return r.json();
+  };
+  await checkOfficialId(env);
+  const quota=await read('');
+  if(quota.type!=='limited'||quota.value!==200)return new Response(null,{status:403});
+  const {totalUsage}=await read('/consumption');
+  if(!Number.isSafeInteger(totalUsage)||totalUsage<0||totalUsage>=200)return new Response(null,{status:403});
+
   // LINE expects a UUID retry key. Use the stable random key already assigned to this delivery.
   const key=returnKey.replace(/^reply-/,'');
   const uuid=key.slice(0,8)+'-'+key.slice(8,12)+'-4'+key.slice(13,16)+'-8'+key.slice(17,20)+'-'+key.slice(20,32);
