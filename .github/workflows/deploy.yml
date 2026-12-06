@@ -7,6 +7,7 @@ on:
       - 'src/**'
       - 'public/**'
       - 'migrations/**'
+      - 'scripts/deploy.mjs'
       - 'package*.json'
       - 'wrangler.jsonc'
       - '.github/workflows/deploy.yml'
@@ -17,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: vars.CLOUDFLARE_ACCOUNT_ID != '' && vars.CLOUDFLARE_D1_DATABASE_ID != ''
+    if: vars.CLOUDFLARE_ACCOUNT_ID != '' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,21 +29,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Select production database
-        env:
-          DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
-        run: |
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          const path = 'wrangler.jsonc';
-          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
-          const id = process.env.DATABASE_ID;
-          if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id) || id === '00000000-0000-0000-0000-000000000001') {
-            throw Error('A real production D1 database ID is required');
-          }
-          config.d1_databases.find(db => db.binding === 'DB').database_id = id;
-          fs.writeFileSync(path, JSON.stringify(config));
-          JS
       - name: Apply migrations and deploy
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -50,5 +36,4 @@ jobs:
           WRANGLER_SEND_METRICS: 'false'
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
-          npx --no-install wrangler d1 migrations apply DB --remote
-          npx --no-install wrangler deploy
+          npm run deploy

@@ -16,16 +16,15 @@ npx wrangler dev --ip 0.0.0.0 --port 3000 --var PREVIEW_MODE:1
 
 ## Cloudflare 운영 배포
 
-1. 은하수 여행사 Cloudflare 계정에서 Wrangler를 인증하고 R2를 활성화합니다.
-2. `npx wrangler d1 create milkyway-inbox`로 D1을 생성합니다. Wrangler 설정에 자동으로 바인딩을 추가할지 물으면 기존 `DB` 항목을 사용합니다. `wrangler.jsonc`의 예시 `database_id`를 실제 ID로 바꿉니다.
-3. `npx wrangler r2 bucket create milkyway-chat-files`로 비공개 Standard 버킷을 생성합니다.
-4. `npx wrangler d1 migrations apply DB --remote`로 운영 D1 스키마를 적용합니다. 운영 DB는 빈 상태에서 시작합니다.
-5. `npm run deploy`로 Worker와 정적 파일을 배포한 뒤, `npx wrangler secret put ADMIN_PASSWORD`와 `npx wrangler secret put OPENAI_API_KEY`를 실행합니다. 각 명령의 비공개 입력란에서 값을 입력합니다. 관리자 계정명은 `admin`입니다. 운영 관리자 화면과 API에는 비밀번호가 필요합니다.
-6. 은하수 여행사 일본 플랫폼의 동일 출처에서 제공하도록 Worker 도메인·라우트를 연결합니다. 메신저를 열 페이지의 본문 끝에 `<script src="/widget.js"></script>`를 추가합니다.
+여행사 Cloudflare 계정에서 R2를 활성화한 뒤 **Workers & Pages → Create application → GitHub**에서 `tulgaamaidar-sketch/Japan-messenger`를 선택합니다. 프로젝트 이름은 `milkyway-japan-desk`, 운영 브랜치는 `main`, 루트는 저장소 최상위, 배포 명령은 `npm run deploy`입니다. 빌드 명령은 비워도 됩니다. Workers Builds의 배포 토큰에는 대상 계정의 Workers Scripts, D1 및 Workers R2 Storage 편집 권한이 필요합니다.
+
+배포 명령은 `milkyway-inbox` D1 데이터베이스를 조회해 필요한 경우 생성하고 스키마를 적용합니다. Worker 배포 시 `FILES`에 연결할 비공개 R2 버킷 `milkyway-chat-files`를 확인해 없으면 생성합니다. 인증된 로컬 Wrangler에서도 같은 배포 명령을 실행할 수 있습니다.
+
+Worker의 **Settings → Variables and Secrets**에 `ADMIN_PASSWORD`와 `OPENAI_API_KEY`를 Secret으로 등록합니다. 관리자 계정명은 `admin`입니다. `PUBLIC_BASE_URL`에는 배포된 고객 사이트의 실제 HTTPS origin을 설정합니다. 일본 플랫폼의 동일 출처에서 위젯을 제공하려면 페이지 본문 끝에 `<script src="/widget.js"></script>`를 추가합니다. LINE 연동 항목은 아래에 있습니다.
 
 ### GitHub에서 배포
 
-이 프로젝트를 별도 저장소의 루트에 연결할 경우 GitHub Actions의 `Deploy messenger` 워크플로를 사용할 수 있습니다. 저장소의 **Settings → Secrets and variables → Actions**에서 Variables에 `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`를, Secrets에 여행사 계정의 배포용 `CLOUDFLARE_API_TOKEN`을 등록합니다. 두 변수가 있어야 배포 작업이 시작됩니다. main에 배포 파일이 변경되거나 관리자가 수동으로 실행하면 테스트 후 D1 마이그레이션과 Worker 배포를 수행합니다. OpenAI·LINE 키와 관리자 비밀번호는 Cloudflare Worker Secrets에 저장합니다. 대시보드에서 등록한 일반 변수는 재배포 시 유지됩니다.
+이 프로젝트를 별도 저장소의 루트에 연결할 경우 GitHub Actions의 `Deploy messenger` 워크플로를 사용할 수 있습니다. 저장소의 **Settings → Secrets and variables → Actions**에서 Variables에 `CLOUDFLARE_ACCOUNT_ID`를, Secrets에 여행사 계정의 배포용 `CLOUDFLARE_API_TOKEN`을 등록합니다. 계정 ID가 설정된 상태에서 main의 배포 파일을 변경하거나 관리자가 수동 실행하면, 테스트를 거쳐 같은 배포 명령을 실행합니다. OpenAI·LINE 키와 관리자 비밀번호는 Cloudflare Worker Secrets에 저장합니다. 대시보드에서 등록한 일반 변수는 재배포 시 유지됩니다.
 
 ## 번역과 추천
 
