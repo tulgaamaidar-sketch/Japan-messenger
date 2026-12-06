@@ -35,7 +35,6 @@ i[data-icon]{font-style:normal;line-height:0}
 .intro strong{display:block;font-size:13px;line-height:1.5}
 .intro p,.greeting p{font-size:15px;line-height:1.65;letter-spacing:.015em;overflow-wrap:anywhere}
 .intro p{margin-top:3px}
-.snippet{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line}
 .start{width:100%;min-height:49px;margin-top:22px;letter-spacing:.045em;background:linear-gradient(108deg,#f693de,#f78ecf)}
 .start svg{width:19px;height:19px}
 .availability{text-align:center;margin-top:9px}

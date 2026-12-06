@@ -15,14 +15,20 @@ for(const el of document.querySelectorAll('[data-icon]'))el.innerHTML=ic(el.data
 
 const shell=$('.guest-shell'),log=$('#messages'),input=$('#text'),photo=$('#photo');
 const inWidget=window.parent!==window;
-let transcript=[],lastId=0,ready=false,widgetVisible=!inWidget;
+let lastId=0,ready=false,widgetVisible=!inWidget;
 let resuming=new URLSearchParams(location.hash.slice(1)).has('reply');
 let pending=false,nonce=null,profile='',activeFetch=null,photoUrl='',opened=false;
 const view=()=>shell.dataset.view;
+function welcome(unread){
+ if(profile)$('#welcome-copy').textContent=unread
+   ?'担当者から返信が届いています。チャットを開いてご確認ください。'
+   :'おかえりなさい！前回のご相談の続きや、新しいご質問をこちらからお送りください。';
+}
 function bottom(){
  log.scrollTop=log.scrollHeight;
  $('#new-reply').hidden=true;
  $('nav [data-go=chat]').classList.remove('unread');
+ welcome(false);
 }
 function show(page){
  if(!['home','chat','settings'].includes(page))return;
@@ -84,17 +90,16 @@ async function loadMessages(){
      let added=false,reply=false;
      for(const m of state.messages){
        if(m.id<=lastId)continue;
-       transcript.push(m);lastId=m.id;added=true;
+       lastId=m.id;added=true;
        reply=m.side==='agent';
        renderMessage(m);
      }
      if(added){
-       const latest=transcript.at(-1);
-       $('#welcome-copy').textContent=(reply?'担当者：':'あなた：')+latest.ja;
-       $('#welcome-copy').classList.add('snippet');
        let read=0;
        try{read=Number(sessionStorage.getItem('mw-read'))}catch{}
-       if(view()!=='chat'&&reply)$('nav [data-go=chat]').classList.toggle('unread',latest.id>read);
+       const unread=reply&&lastId>read;
+       welcome(unread);
+       if(view()!=='chat')$('nav [data-go=chat]').classList.toggle('unread',unread);
        else if(nearBottom||!reply)bottom();
        else $('#new-reply').hidden=false;
        window.dispatchEvent(new Event('guest-render'));

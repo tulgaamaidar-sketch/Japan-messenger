@@ -90,7 +90,7 @@
     $('#remove-contact').hidden=true;$('#code-form').hidden=true;$('#save-contact').textContent='同意して登録';status.textContent='通知を停止し、連絡先を削除しました。';
   });
   window.addEventListener('guest-ready',activate);
-  if(ready&&transcript.length)activate();
+  if(ready&&profile)activate();
 
   // A fetched reply counts as read only after its end is visible in the open messenger.
   async function seen(){
@@ -106,6 +106,7 @@
     acknowledging=true;
     try{
       await request('seen',{message:latest});acknowledged=latest;
+      if(latest===lastId)welcome(false);
       try{sessionStorage.setItem('mw-read',String(latest))}catch{}
     }catch{}finally{acknowledging=false}
   }
