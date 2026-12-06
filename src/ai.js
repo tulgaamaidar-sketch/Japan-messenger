@@ -7,7 +7,7 @@ export class ServiceError extends Error {
 export async function generate(env, task, current, history, send = fetch) {
   if (!env.OPENAI_API_KEY) throw new ServiceError('OpenAI API 키 설정이 필요합니다.');
   const payload = {
-    model: env.OPENAI_MODEL || 'gpt-6.2-sol',
+    model: 'gpt-6.2-sol',
     store: false,
     instructions: rules.context + '\n' + rules[task],
     input: JSON.stringify({history, current}),

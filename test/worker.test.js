@@ -11,11 +11,11 @@ test('bilingual conversation, recommendation reuse, guarded attachments and incr
   const runtime=new Miniflare({
     modules:true,script:bundled.outputFiles[0].text,compatibilityDate:'2026-06-01',
     d1Databases:['DB'],r2Buckets:['FILES'],
-    bindings:{ADMIN_PASSWORD:'test-password',OPENAI_API_KEY:'synthetic-key'},
+    bindings:{OPENAI_MODEL:'gpt-6.2-astra',ADMIN_PASSWORD:'test-password',OPENAI_API_KEY:'synthetic-key'},
     outboundService:async req=>{
       assert.equal(req.url,'https://api.openai.com/v1/responses');
       assert.equal(req.headers.get('Authorization'),'Bearer synthetic-key');
-      const body=await req.json();assert.equal(body.store,false);calls.push(body);
+      const body=await req.json();assert.equal(body.store,false);assert.equal(body.model,'gpt-6.2-sol');calls.push(body);
       if(unavailable)return new Response('',{status:429});
       const text=body.instructions.includes('IN KOREAN')?'예약 번호를 알려주시겠어요?':
         body.instructions.includes('current Korean')?'ご予約番号をお知らせいただけますでしょうか。':'예약을 확인하고 싶습니다.';
@@ -62,9 +62,16 @@ test('bilingual conversation, recommendation reuse, guarded attachments and incr
   const polished=await (await admin('/api/polish',{id,text:'예약 확인 부탁해요'})).json();
   assert.ok(polished.ko);
   const edited='12月18日の料金は確認中です。';
-  const reverse=await (await admin('/api/back',{id,text:edited,model:'astra'})).json();
+  const beforeRejected=calls.length;
+  for(const path of ['/api/polish','/api/translate','/api/back']){
+    for(const model of ['astra','gpt-6.2-astra']){
+      assert.equal((await admin(path,{id,text:edited,model})).status,400);
+    }
+  }
+  assert.equal(calls.length,beforeRejected);
+  const reverse=await (await admin('/api/back',{id,text:edited,model:'default'})).json();
   assert.ok(reverse.ko);
-  assert.equal(calls.at(-1).model,'gpt-6.2-astra');
+  assert.equal(calls.at(-1).model,'gpt-6.2-sol');
   assert.deepEqual(JSON.parse(calls.at(-1).input),{history:[],current:edited});
   assert.equal((await admin('/api/back',{id,text:edited,model:'unknown'})).status,400);
   assert.equal((await send('/api/polish',{method:'POST'})).status,401);

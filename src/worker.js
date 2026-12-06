@@ -128,12 +128,13 @@ async function adminPost(path,data,env) {
     case '/api/polish':
     case '/api/translate':
     case '/api/back': {
-      if(data.model!==undefined&&!['default','astra'].includes(data.model))fail('지원하지 않는 모델입니다.');
-      const settings=data.model==='astra'?{...env,OPENAI_MODEL:'gpt-6.2-astra'}:env;
+      // Older clients send "default". Reject overrides before making a billable request.
+      if(data.model!==undefined&&data.model!=='default'&&data.model!=='gpt-6.2-sol')
+        fail('GPT-6.2 Sol만 사용할 수 있습니다. 화면을 새로고침해 주세요.');
       const task=path==='/api/polish'?'polish':path==='/api/back'?'back':'ja';
       const input=requireText(data,'text',task==='back'?4000:2000);
       // The reverse translation must not see the intended Korean wording.
-      const result=await generate(settings,task,input,task==='back'?[]:await previous(db,id));
+      const result=await generate(env,task,input,task==='back'?[]:await previous(db,id));
       return json({[task==='ja'?'ja':'ko']:result});
     }
     case '/api/retranslate': {

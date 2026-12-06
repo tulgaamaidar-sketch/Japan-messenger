@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
-test('review invalidates stale translations, isolates Astra and sends only on confirmation',async()=>{
+test('review invalidates stale translations, uses the server model and sends only on confirmation',async()=>{
   const elements=new Map(),calls=[];
   const $=key=>{
     if(!elements.has(key))elements.set(key,{value:'',textContent:''});
@@ -25,9 +25,7 @@ test('review invalidates stale translations, isolates Astra and sends only on co
   assert.equal($('#japanese').value,'');assert.equal($('#deliver').disabled,true);
   await $('#refresh-review').onclick();
   assert.match($('#review-status').textContent,/숫자/);
-  $('#switch-model').onclick();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.ok(calls.slice(-3).every(c=>c.data.model==='astra'));
+  assert.ok(calls.every(c=>!('model' in c.data)));
   $('#japanese').value='2名様です。';$('#japanese').oninput();
   await $('#deliver').onclick();
   assert.equal(calls.filter(c=>c.path==='message').length,0);

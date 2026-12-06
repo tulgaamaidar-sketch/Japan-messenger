@@ -9,7 +9,7 @@ function preview(){
   openModal('답변 검토',
     '<div class="reply-review"><small>'+esc(c.name)+' · 고객에게는 일본어만 전송됩니다.</small>'+
     '<details><summary>입력한 한국어 보기</summary><p>'+esc(original)+'</p></details>'+
-    '<div class="review-model"><b id="review-model">GPT-6.2 Sol</b><button class="plain" id="switch-model">Astra로 다시 작성 · 비용 증가</button></div>'+
+    '<div class="review-model"><b>GPT-6.2 Sol</b></div>'+
     '<label>다듬은 한국어<textarea id="polished" rows="3" maxlength="2000"></textarea></label>'+
     '<label>고객에게 보낼 일본어<textarea lang="ja" id="japanese" rows="4" maxlength="4000"></textarea></label>'+
     '<strong>한국어로 다시 읽기</strong><p id="meaning"></p>'+
@@ -19,14 +19,14 @@ function preview(){
     '<button class="primary" id="deliver">'+(c.line_connected?'LINE으로 전송':'일본어로 전송')+'</button></div></div>');
   const version=modalVersion,live=()=>modal.open&&modalVersion===version;
   const ko=$('#polished'),ja=$('#japanese'),meaning=$('#meaning'),status=$('#review-status');
-  const refresh=$('#refresh-review'),send=$('#deliver'),toggle=$('#switch-model'),back=$('#review-back');
+  const refresh=$('#refresh-review'),send=$('#deliver'),back=$('#review-back');
   const nonce=crypto.randomUUID();
-  let model='default',busy=false,submitting=false,locked=false;
+  let busy=false,submitting=false,locked=false;
   const value=el=>el.value.trim();
   function update(){
     const ready=Boolean(value(ko)&&value(ja)&&meaning.textContent);
     ko.readOnly=busy||locked;ja.readOnly=busy||locked||!value(ko);
-    toggle.disabled=busy||locked;back.disabled=submitting;
+    back.disabled=submitting;
     refresh.hidden=ready;refresh.disabled=busy;
     refresh.textContent=!value(ko)?'한국어부터 다시 작성':!value(ja)?'일본어로 번역':'역번역 갱신';
     send.hidden=!ready;send.disabled=busy||!ready;
@@ -42,7 +42,7 @@ function preview(){
   async function run(){
     if(busy||locked)return;
     busy=true;update();
-    const ask=(path,text)=>api(path,{id:c.id,text,model});
+    const ask=(path,text)=>api(path,{id:c.id,text});
     try{
       if(!value(ko)){
         status.textContent='한국어 문장을 다듬고 있습니다…';
@@ -60,13 +60,6 @@ function preview(){
     finally{busy=false;if(live())update()}
   }
   refresh.onclick=run;
-  toggle.onclick=()=>{
-    model=model==='default'?'astra':'default';
-    $('#review-model').textContent=model==='astra'?'GPT-6.2 Astra':'GPT-6.2 Sol';
-    toggle.textContent=model==='astra'?'Sol로 다시 작성':'Astra로 다시 작성 · 비용 증가';
-    ko.value=ja.value=meaning.textContent='';
-    run();
-  };
   back.onclick=()=>modal.close();
   send.onclick=async()=>{
     if(busy||!meaning.textContent||!value(ja)||!value(ko))return;
