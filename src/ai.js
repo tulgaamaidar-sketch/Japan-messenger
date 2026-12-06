@@ -7,7 +7,7 @@ export class ServiceError extends Error {
 export async function generate(env, task, current, history, send = fetch) {
   if (!env.OPENAI_API_KEY) throw new ServiceError('OpenAI API 키 설정이 필요합니다.');
   const payload = {
-    model: env.OPENAI_MODEL || 'gpt-4.1',
+    model: env.OPENAI_MODEL || 'gpt-6.2-sol',
     store: false,
     instructions: rules.context + '\n' + rules[task],
     input: JSON.stringify({history, current}),
@@ -28,7 +28,7 @@ export async function generate(env, task, current, history, send = fetch) {
   if (result.status !== 'completed' || !parts.length || parts.some(p => p.type !== 'output_text'))
     throw new ServiceError('완료된 답변을 받지 못했습니다. 다시 시도해 주세요.');
   const text = parts.map(x => x.text).join('\n').trim();
-  if (!text || text.length > (task === 'suggest' ? 2000 : 4000))
+  if (!text || text.length > (['suggest','polish','product'].includes(task) ? 2000 : 4000))
     throw new ServiceError('생성된 답변 길이를 확인한 뒤 다시 시도해 주세요.');
   return text;
 }

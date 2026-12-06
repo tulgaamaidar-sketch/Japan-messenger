@@ -115,7 +115,7 @@ function renderConversation(){
  <div class="reply-area"><section class="recommend" id="recommend"></section><div class="composer">
  <div class="compose-label"><strong>${ic('chat',13)} 고객 응대</strong><span class="out-lang">${ic('translate',13)} 한국어 → 일본어</span></div>
  <textarea id="draft" maxlength="2000" aria-label="한국어 답변" placeholder="한국어로 답변을 작성하세요…"></textarea>
- <div class="compose-foot"><button class="tool" onclick="pickTemplate()">${ic('book',15)}답변 템플릿</button><button class="primary right" id="preview" onclick="preview()">${ic('send',14)} 번역 후 전송</button></div></div></div>`;
+ <div class="compose-foot"><button class="tool" onclick="pickTemplate()">${ic('book',15)}답변 템플릿</button><button class="primary right" id="preview" onclick="preview()">${ic('send',14)} 답변 검토</button></div></div></div>`;
  renderInspector(c);
  const area=$('#draft');area.value=drafts.get(active)||'';area.oninput=()=>drafts.set(active,area.value);
  area.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();preview()}};
@@ -181,14 +181,6 @@ function renderInspector(c){
 function statusDialog(){const c=chat();openModal('상담 상태','<p>'+esc(c.name)+' 고객과의 상담을 '+(c.closed?'다시 시작할까요?':'완료로 표시할까요?')+'</p><div class="modal-actions"><button class="plain" onclick="modal.close()">취소</button><button class="primary" id="changeStatus">'+(c.closed?'상담 다시 열기':'상담 완료')+'</button></div>');$('#changeStatus').onclick=async function(){this.disabled=true;try{await api('status',{id:c.id,closed:!c.closed});modal.close();await sync(true)}catch(e){notify(e.message);this.disabled=false}}}
 function pickTemplate(){openModal('답변 템플릿',templates.map((t,i)=>'<button class="template-option" onclick="applyTemplate('+i+')"><strong>'+esc(t.title)+'</strong><p>'+esc(t.ko)+'</p></button>').join(''))}
 function applyTemplate(i){modal.close();useDraft(templates[i].ko)}
-async function preview(){
- const ko=$('#draft').value.trim(), c=chat();if(!ko){notify('먼저 한국어 답변을 입력해 주세요.');$('#draft').focus();return}
- openModal('일본어 답변 확인','<div class="muted">'+esc(c.name)+' 고객에게 보낼 답변</div><div class="fieldlabel">한국어 원문</div><div class="original">'+esc(ko)+'</div><div class="fieldlabel">'+flag()+'일본어 번역</div><div id="translated"><p class="loadtxt">일본어로 번역하고 있습니다…</p></div>');const version=modalVersion;
- try{const {ja}=await api('translate',{text:ko,id:c.id});if(version!==modalVersion||!modal.open)return;
- $('#translated').innerHTML='<textarea lang="ja" maxlength="4000" class="modal-input" id="japanese" aria-label="일본어 번역 수정"></textarea><div class="modal-actions"><button class="plain" onclick="modal.close()">돌아가기</button><button class="primary" id="deliver">'+ic('send',15)+(c.line_connected?'LINE으로 전송':'일본어로 전송')+'</button></div>';$('#japanese').value=ja;
- const nonce=crypto.randomUUID();$('#deliver').onclick=async function(){const finalJa=$('#japanese').value.trim();if(!finalJa){$('#japanese').focus();return}this.disabled=true;try{const sent=await api('message',{id:c.id,ko,ja:finalJa,nonce,toLine:Boolean(c.line_connected)});drafts.delete(c.id);modal.close();await sync(true);notify(lineStates[sent.lineState]||'일본어 답변을 전송했습니다.')}catch(e){this.disabled=false;notify(e.message)}}}
- catch(e){if(version===modalVersion&&modal.open)$('#translated').innerHTML='<p class="error">'+esc(e.message)+'</p><button class="plain" onclick="preview()">다시 시도</button>'}
-}
 function renderSecondary(){
  const people=page==='people';
  $('#secondary').innerHTML='<div class="subheading"><h2>'+(people?'전체 고객':'저장된 답변')+'</h2><span class="badge">'+(people?chats.length:templates.length)+'</span><label class="searchbox">'+ic('search',15)+'<input id="subsearch" aria-label="검색" placeholder="'+(people?'고객 검색':'템플릿 검색')+'"></label></div><div class="cards"></div>';

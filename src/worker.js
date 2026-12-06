@@ -125,7 +125,17 @@ async function adminPost(path,data,env) {
   if (!await sql(db,'SELECT id FROM chats WHERE id=?',id).first()) fail('상담을 찾을 수 없습니다.',404);
   switch(path) {
     case '/api/suggest': return suggestion(env,id,integer(data.message));
-    case '/api/translate': return json({ja:await generate(env,'ja',requireText(data,'text'),await previous(db,id))});
+    case '/api/polish':
+    case '/api/translate':
+    case '/api/back': {
+      if(data.model!==undefined&&!['default','astra'].includes(data.model))fail('지원하지 않는 모델입니다.');
+      const settings=data.model==='astra'?{...env,OPENAI_MODEL:'gpt-6.2-astra'}:env;
+      const task=path==='/api/polish'?'polish':path==='/api/back'?'back':'ja';
+      const input=requireText(data,'text',task==='back'?4000:2000);
+      // The reverse translation must not see the intended Korean wording.
+      const result=await generate(settings,task,input,task==='back'?[]:await previous(db,id));
+      return json({[task==='ja'?'ja':'ko']:result});
+    }
     case '/api/retranslate': {
       const item=await sql(db,"SELECT id,ja,ko,stamp FROM messages WHERE id=? AND chat=? AND side='customer'",integer(data.message),id).first();
       if(!item) fail('문의를 찾을 수 없습니다.',404);

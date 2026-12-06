@@ -58,6 +58,18 @@ test('bilingual conversation, recommendation reuse, guarded attachments and incr
   await admin('/api/products',{...product,product:saved.id,version:1,valid_until:'2000-01-01'});
   assert.equal((await admin('/api/products',{...draft,version:2})).status,409);
   assert.equal((await admin('/api/products',draft)).status,409);
+  assert.ok(calls.every(call=>call.model==='gpt-6.2-sol'));
+  const polished=await (await admin('/api/polish',{id,text:'예약 확인 부탁해요'})).json();
+  assert.ok(polished.ko);
+  const edited='12月18日の料金は確認中です。';
+  const reverse=await (await admin('/api/back',{id,text:edited,model:'astra'})).json();
+  assert.ok(reverse.ko);
+  assert.equal(calls.at(-1).model,'gpt-6.2-astra');
+  assert.deepEqual(JSON.parse(calls.at(-1).input),{history:[],current:edited});
+  assert.equal((await admin('/api/back',{id,text:edited,model:'unknown'})).status,400);
+  assert.equal((await send('/api/polish',{method:'POST'})).status,401);
+  await admin('/api/translate',{id,text:polished.ko});
+  assert.equal(calls.at(-1).model,'gpt-6.2-sol');
   const outgoing={id,ko:suggestion.ko,ja,nonce:'test-agent'};
   await admin('/api/message',outgoing);await admin('/api/message',outgoing);
   const guest=await (await send('/api/guest?after='+m.id,{headers:{cookie}})).json();

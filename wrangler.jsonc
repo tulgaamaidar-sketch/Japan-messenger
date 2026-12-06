@@ -10,5 +10,5 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "milkyway-chat-files", "preview_bucket_name": "milkyway-chat-files-preview" }],
   "triggers": { "crons": ["* * * * *"] },
   "keep_vars": true,
-  "vars": { "OPENAI_MODEL": "gpt-4.1" }
+  "vars": { "OPENAI_MODEL": "gpt-6.2-sol" }
 }
