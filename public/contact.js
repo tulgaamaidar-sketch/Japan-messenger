@@ -11,6 +11,12 @@
     return result;
   }
   function display(){
+    form.elements.method.forEach(option=>{
+      const available=option.value==='line'?lineReady:emailReady;
+      option.closest('label').hidden=!available&&contact?.channel!==option.value;
+    });
+    dialog.querySelector('.contact-copy').textContent='登録した連絡先は、このご相談の返信通知と本人確認に使用します。通知が届かない場合は、チャットで返信をご確認ください。';
+    $('#notify-label').textContent=contact?.verified?'通知設定済み':'返信通知';
     $('#contact-title').textContent=contact?.verified?'返信通知を設定済み':contact?'連絡先を保存済み・未確認':'返信通知を受け取る';
     $('#contact-summary').textContent=contact?(contact.channel==='line'?'銀河旅行社 公式LINE':contact.destination):'サイトを離れたあとも、LINE・メールで返信を受け取れます。';
     if(loaded&&!contact)$('#contact-summary').textContent=lineReady&&emailReady?'LINEまたはメールで返信通知を設定できます。':lineReady?'LINEで返信通知を設定できます。':emailReady?'メールで返信通知を設定できます。':'通知は準備中です。この画面で返信をご確認ください。';
@@ -84,11 +90,11 @@
     $('#remove-contact').hidden=true;$('#code-form').hidden=true;$('#save-contact').textContent='同意して登録';status.textContent='通知を停止し、連絡先を削除しました。';
   });
   window.addEventListener('guest-ready',activate);
-  if(ready&&history.length)activate();
+  if(ready&&transcript.length)activate();
 
   // A fetched reply counts as read only after its end is visible in the open messenger.
   async function seen(){
-    if(acknowledging||document.hidden||!widgetVisible||document.querySelector('dialog[open]'))return;
+    if(view()!=='chat'||acknowledging||document.hidden||!widgetVisible||document.querySelector('dialog[open]'))return;
     const log=$('#messages'),bounds=log.getBoundingClientRect();
     if(!log.offsetHeight)return;
     let latest=acknowledged;
@@ -98,7 +104,10 @@
     }
     if(latest===acknowledged)return;
     acknowledging=true;
-    try{await request('seen',{message:latest});acknowledged=latest}catch{}finally{acknowledging=false}
+    try{
+      await request('seen',{message:latest});acknowledged=latest;
+      try{sessionStorage.setItem('mw-read',String(latest))}catch{}
+    }catch{}finally{acknowledging=false}
   }
   const observe=()=>requestAnimationFrame(seen);
   window.addEventListener('guest-render',observe);$('#messages').addEventListener('scroll',observe,{passive:true});
@@ -114,7 +123,11 @@
     $('#resume-cancel').onclick=()=>resume.close();
     $('#resume-open').onclick=async e=>{
       e.target.disabled=true;
-      try{await request('resume',{key:token});location.replace(location.pathname+location.search)}
+      try{
+        await request('resume',{key:token});
+        window.history.replaceState(null,'',location.pathname+location.search+'#chat');
+        location.reload();
+      }
       catch(err){$('#resume-status').textContent=err.message;e.target.disabled=false}
     };
   }

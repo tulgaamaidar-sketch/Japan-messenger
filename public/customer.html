@@ -1,4 +1,86 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>お問い合わせ · 銀河旅行社</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/customer.css"></head><body class="guest-page"><article class="guest-shell"><header class="guest-top"><div class="brand"><span id="mark"></span><span><b>銀河旅行社</b><small>MILKYWAY TRAVEL</small></span></div><span class="online"><i class="dot"></i> 受付中</span></header><section class="hero guest-hero"><div class="art"></div><div class="hero-copy"><span class="herotag"><span class="flag"></span> 日本語窓口</span><h1>旅行のご相談</h1><p>日本語でお気軽にお問い合わせください。</p></div></section><div class="guest-log" id="messages" aria-live="polite"></div><div id="contact-card" hidden><span class="contact-symbol" aria-hidden="true">✉</span><div><b id="contact-title">返信通知を受け取る</b><small id="contact-summary">サイトを閉じてもLINE・メールでお知らせします。</small></div><button type="button" id="contact-open" class="plain">登録する</button></div><form id="guestform"><label id="namefield">お名前<input id="name" maxlength="40" autocomplete="name" placeholder="田中 美咲" required></label><label class="guest-message" for="text">メッセージ</label><textarea id="text" maxlength="2000" placeholder="ご質問を入力してください…" required></textarea><label class="photo-input">画像を添付（任意・5MBまで）<input id="photo" type="file" accept="image/jpeg,image/png"></label><div class="guest-foot"><span id="feedback" role="status"></span><button class="primary" id="send">送信</button></div></form></article><dialog id="contact-dialog" aria-labelledby="contact-heading"><div class="modal-head"><h2 id="contact-heading">返信通知の設定</h2><button type="button" class="ib" id="contact-close" aria-label="閉じる">×</button></div>
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f6f6f8">
+  <title>旅のご相談 · モンゴリア銀河旅行社</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/customer.css">
+</head>
+<body>
+<main class="guest-shell" data-view="home">
+  <section id="home" class="page" aria-label="ホーム">
+    <header class="identity">
+      <span class="agency" aria-hidden="true"></span>
+      <div><h1>モンゴリア銀河旅行社</h1><small><i data-icon="bolt"></i>お問い合わせは24時間受付</small></div>
+    </header>
+    <section class="card welcome">
+      <div class="intro"><span class="guide" aria-hidden="true"></span><div>
+        <strong>モンゴリア銀河旅行社</strong>
+        <p id="welcome-copy">ご訪問ありがとうございます！<br>モンゴル旅行について、どんなことでもお気軽にご相談ください。</p>
+      </div></div>
+      <button class="primary start" data-go="chat"><span id="start-label">チャットをはじめる</span><i data-icon="plane"></i></button>
+      <small class="availability" id="availability">日本語でご相談いただけます</small>
+    </section>
+    <section class="card alternatives" aria-label="その他のお問い合わせ方法">
+      <strong>その他のお問い合わせ方法</strong>
+      <a class="contact-icon line" href="https://line.me/R/ti/p/%40730urzyj" target="_blank" rel="noopener noreferrer" aria-label="公式LINEで相談する" title="公式LINEで相談する"><span>LINE</span></a>
+      <a class="contact-icon phone" href="tel:+97695945838" aria-label="モンゴル本社に電話する +976 9594 5838" title="モンゴル本社 +976 9594 5838"><i data-icon="phone"></i></a>
+    </section>
+    <a class="card tours" href="https://mongolryokou.com/products" target="_blank" rel="noopener noreferrer">
+      <img src="/steppe-ride.jpg" alt="モンゴルの草原での乗馬体験" width="601" height="311">
+      <div>モンゴルのツアーを見る<i data-icon="external"></i></div>
+    </a>
+  </section>
+  <section id="chat" class="page" aria-label="チャット" hidden>
+    <header class="chat-head">
+      <button class="ib" data-go="home" aria-label="ホームに戻る"><i data-icon="back"></i></button>
+      <span class="agency" aria-hidden="true"></span>
+      <div><strong>モンゴリア銀河旅行社</strong><small id="connection">日本語でご相談いただけます</small></div>
+      <button class="ib" id="chat-notify" aria-label="返信通知の設定" title="返信通知の設定"><i data-icon="bell"></i><span id="notify-label">返信通知</span></button>
+    </header>
+    <div class="guest-log" id="messages" role="log" aria-label="相談履歴" aria-live="polite" tabindex="0">
+      <div class="greeting"><p>ご訪問ありがとうございます！<br>モンゴル旅行について、どんなことでもお気軽にご相談ください。</p>
+        <div class="byline"><span class="guide" aria-hidden="true"></span>モンゴリア銀河旅行社</div>
+      </div>
+    </div>
+    <button id="new-reply" class="plain" hidden>新しい返信を見る ↓</button>
+    <form id="guestform">
+      <div id="feedback" role="status"></div>
+      <div class="composer">
+        <div id="photo-preview" hidden><img alt="添付する画像"><span></span><button type="button" class="ib" id="remove-photo" aria-label="画像を外す"><i data-icon="close"></i></button></div>
+        <textarea id="text" maxlength="2000" rows="1" aria-label="メッセージ" placeholder="メッセージを入力"></textarea>
+        <div id="emoji-list" aria-label="絵文字" hidden></div>
+        <div class="tools">
+          <input id="photo" type="file" accept="image/jpeg,image/png" hidden>
+          <button type="button" class="ib" id="attach" aria-label="画像を添付（JPEG・PNG、5MBまで）" title="画像を添付（JPEG・PNG、5MBまで）"><i data-icon="clip"></i></button>
+          <button type="button" class="ib" id="emoji" aria-label="絵文字" aria-expanded="false" aria-controls="emoji-list"><i data-icon="smile"></i></button>
+          <button class="ib" id="send" aria-label="送信" disabled><i data-icon="up"></i></button>
+        </div>
+      </div>
+    </form>
+  </section>
+  <section id="settings" class="page" aria-label="設定" hidden>
+    <h2>設定</h2>
+    <section class="card preference"><i data-icon="user"></i><div><strong>お名前</strong><small id="profile-name">最初のメッセージを送るときに入力できます。</small></div></section>
+    <section class="card preference" id="contact-card"><i data-icon="bell"></i><div><strong id="contact-title">返信通知</strong><small id="contact-summary">最初のメッセージを送信すると、返信通知を設定できます。</small></div><button type="button" id="contact-open" class="plain" hidden>登録する</button></section>
+    <a class="card preference" href="https://mongolryokou.com/" target="_blank" rel="noopener noreferrer"><span class="agency"></span><div><strong>モンゴリア銀河旅行社</strong><small>公式サイトを開く</small></div><i data-icon="external"></i></a>
+  </section>
+  <nav aria-label="メインメニュー">
+    <button data-go="home" aria-current="page"><i data-icon="home"></i>ホーム</button>
+    <button data-go="chat"><i data-icon="talk"></i>チャット</button>
+    <button data-go="settings"><i data-icon="gear"></i>設定</button>
+  </nav>
+</main>
+<dialog id="name-dialog" aria-labelledby="name-heading">
+  <form id="name-form">
+    <div class="modal-head"><h2 id="name-heading">お名前を教えてください</h2><button class="ib" type="button" id="name-close" aria-label="閉じる"><i data-icon="close"></i></button></div>
+    <label class="contact-field">お名前（ニックネーム可）<input id="name" maxlength="40" autocomplete="name" placeholder="例：田中" required autofocus></label>
+    <button class="primary">メッセージを送信</button>
+  </form>
+</dialog>
+<dialog id="contact-dialog" aria-labelledby="contact-heading"><div class="modal-head"><h2 id="contact-heading">返信通知の設定</h2><button type="button" class="ib" id="contact-close" aria-label="閉じる">×</button></div>
 <p class="contact-copy">LINEの送信上限に達した場合は、この画面で返信をご確認ください。メールでは未読の返信をお届けします。登録した連絡先は、このご相談と本人確認に使用します。</p>
 <form id="contact-form"><fieldset class="contact-method"><legend>通知方法</legend><label><input type="radio" value="line" name="method">LINE</label><label><input type="radio" value="email" name="method" checked>メール</label></fieldset>
 <p id="line-info" class="contact-copy" hidden></p><label id="destination-field" class="contact-field"><span id="destination-title">メールアドレス</span><input id="destination" type="email" required maxlength="254" autocomplete="email" placeholder="name@example.jp"></label>
