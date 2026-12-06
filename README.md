@@ -65,7 +65,7 @@ Workers 무료 한도는 하루 100,000 동적 요청입니다. 고객당 10분,
 1. 여행사 소유의 LINE Official Account Manager에서 **Messaging API**를 활성화하고 연결된 채널을 LINE Developers Console에서 확인합니다.
 2. Cloudflare Worker 변수에 공식 계정 ID `LINE_OFFICIAL_ID`(@ 포함)와 고객 사이트의 HTTPS 주소 `PUBLIC_BASE_URL`을 설정합니다. Worker Secrets에는 같은 Messaging API 채널의 `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`을 등록합니다. 로컬 테스트에서는 git에서 제외된 `.dev.vars`를 사용할 수 있습니다.
 3. 운영 D1에 `npx wrangler d1 migrations apply DB --remote`를 적용하고 Worker를 배포합니다.
-4. LINE Developers Console에서 Webhook URL을 **고객 사이트 origin + `/api/line/webhook`**으로 지정하고 **Verify**로 연결을 확인하고 **Use webhook** 및 웹훅 재전송을 활성화합니다. 기존 챗봇이 이미 수신 중이라면 기존 수신기를 유지하고, 서명이 붙은 원본 요청을 이 경로로 함께 전달하도록 연결합니다.
+4. LINE Developers Console에서 Webhook URL을 **고객 사이트 origin + `/api/line/webhook`**으로 지정하고 **Verify**로 연결을 확인한 뒤 **Use webhook** 및 웹훅 재전송을 활성화합니다. 이후 새 이벤트는 이 상담 플랫폼이 직접 받습니다. 이전 서비스의 대화 기록은 자동으로 이전되지 않습니다.
 5. 운영팀 계정으로 공식 LINE에 일본어 테스트 문의를 보냅니다. 관리자 인박스에서 원문과 한국어 번역을 확인한 후 한국어로 답변을 작성하고 일본어 미리보기에서 **LINE으로 전송**을 누릅니다. LINE 1:1 토크에서 답변을 확인하고 다시 답장해 같은 상담에 도착하는지 검증합니다.
 
 ### LINE 양방향 상담
@@ -76,8 +76,8 @@ Workers 무료 한도는 하루 100,000 동적 요청입니다. 고객당 10분,
 
 관리자가 일본어 답변을 확인하고 전송하면 웹 읽음 여부와 관계없이 즉시 LINE Push API를 호출합니다. 같은 LINE 토크에서 고객이 직접 답장할 수 있고, 웹 상담 기록을 열 수 있는 링크도 제공합니다. 인박스에 LINE 접수·재시도 대기·실패 상태를 표시합니다. LINE 접수 완료는 LINE API가 요청을 수락한 상태입니다. 일시적인 발송 장애는 D1 발송 대기열에 보관하고 같은 재시도 키로 처리합니다. 차단 시에는 해당 LINE 발송 경로와 대기 중인 알림, 웹 상담 복귀 링크를 해지합니다.
 
-일본 공식 계정의 무료 통수는 계정 요금제 기준이며, 관리자가 LINE으로 전송한 답변은 푸시 메시지 통수를 사용합니다. [LINE 공식 요금표](https://www.lycbiz.com/jp/service/line-official-account/plan/) · [LINE 메신저 URL](https://developers.line.biz/en/docs/messaging-api/using-line-url-scheme/) · [Webhook 서명 검증](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/)
+관리자가 LINE으로 전송한 답변은 계정의 푸시 메시지 통수를 사용합니다. [LINE 요금 안내](https://developers.line.biz/en/docs/messaging-api/pricing/) · [LINE 메신저 URL](https://developers.line.biz/en/docs/messaging-api/using-line-url-scheme/) · [Webhook 서명 검증](https://developers.line.biz/en/docs/messaging-api/verify-webhook-signature/)
 
-### 일본 무료 플랜 제한
+### 무료 플랜 제한
 
-LINE 공식 계정을 월 200건 무료 플랜으로 유지하세요. 각 Push 직전에 quota와 consumption을 확인합니다. 200건 한도 계정만 허용하며 소진 또는 확인 실패 시 발송하지 않습니다. 사용량 반영 지연이 있으므로 실제 한도는 LINE에서도 적용됩니다. 실패 표시가 나오면 공식 채팅에서 직접 응대하세요. 연결 코드는 Reply API를 사용합니다.
+LINE 공식 계정 관리 화면에서 추가 발송이 없는 Communication 플랜의 무료 한도를 확인하고 Worker 변수 `LINE_FREE_LIMIT`에 지정하세요. 월 500건 계정은 `500`, 200건 계정은 `200`을 사용합니다. 미설정 시 기본값은 200입니다. 각 Push 직전에 LINE이 반환하는 한도와 사용량을 확인합니다. 한도가 설정과 다르거나 소진됐거나 확인할 수 없으면 발송을 중단합니다. 실패 표시가 나오면 공식 채팅에서 직접 응대하세요. 연결 코드는 Reply API를 사용합니다.

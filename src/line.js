@@ -104,8 +104,9 @@ export async function lineWebhook(env,request,ctx){
 }
 
 export async function pushLine(env,to,body,returnKey){
-  // Only the Japanese 200-message free tier is supported. LINE enforces its
-  // account-wide hard ceiling even if consumption reporting lags or sends race.
+  // Match the verified Communication plan. Fail closed on plan changes or bad config.
+  const limit=Number(env.LINE_FREE_LIMIT??200);
+  if(![200,500].includes(limit))return new Response(null,{status:403});
   const read=async suffix=>{
     const r=await fetch('https://api.line.me/v2/bot/message/quota'+suffix,{
       headers:{Authorization:'Bearer '+env.LINE_CHANNEL_ACCESS_TOKEN},signal:AbortSignal.timeout(6000)
@@ -115,9 +116,9 @@ export async function pushLine(env,to,body,returnKey){
   };
   await checkOfficialId(env);
   const quota=await read('');
-  if(quota.type!=='limited'||quota.value!==200)return new Response(null,{status:403});
+  if(quota.type!=='limited'||quota.value!==limit)return new Response(null,{status:403});
   const {totalUsage}=await read('/consumption');
-  if(!Number.isSafeInteger(totalUsage)||totalUsage<0||totalUsage>=200)return new Response(null,{status:403});
+  if(!Number.isSafeInteger(totalUsage)||totalUsage<0||totalUsage>=limit)return new Response(null,{status:403});
 
   // LINE expects a UUID retry key. Use the stable random key already assigned to this delivery.
   const key=returnKey.replace(/^reply-/,'');
