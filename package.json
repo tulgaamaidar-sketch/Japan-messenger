@@ -1,0 +1,17 @@
+{
+  "name": "milkyway-japan-desk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 0.0.0.0 --port 3000",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "deploy": "wrangler deploy",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "miniflare": "^3.20250718.3",
+    "wrangler": "^4.171.0"
+  }
+}

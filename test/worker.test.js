@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { build } from 'esbuild';
+import { Miniflare } from 'miniflare';
+
+test('bilingual conversation, recommendation reuse, guarded attachments and incremental reads',async t=>{
+  const bundled=await build({entryPoints:['src/worker.js'],bundle:true,write:false,format:'esm'});
+  const calls=[];
+  let unavailable=false;
+  const runtime=new Miniflare({
+    modules:true,script:bundled.outputFiles[0].text,compatibilityDate:'2026-06-01',
+    d1Databases:['DB'],r2Buckets:['FILES'],
+    bindings:{ADMIN_PASSWORD:'test-password',OPENAI_API_KEY:'synthetic-key'},
+    outboundService:async req=>{
+      assert.equal(req.url,'https://api.openai.com/v1/responses');
+      assert.equal(req.headers.get('Authorization'),'Bearer synthetic-key');
+      const body=await req.json();assert.equal(body.store,false);calls.push(body);
+      if(unavailable)return new Response('',{status:429});
+      const text=body.instructions.includes('IN KOREAN')?'예약 번호를 알려주시겠어요?':
+        body.instructions.includes('current Korean')?'ご予約番号をお知らせいただけますでしょうか。':'예약을 확인하고 싶습니다.';
+      return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]});
+    }
+  });
+  t.after(()=>runtime.dispose());
+  const db=await runtime.getD1Database('DB');
+  for(const f of ['0001_inbox','0002_changed_chats','0003_guest_cursor','0004_reply_notifications','0005_line','0006_line_chat']){
+    const migration=await readFile('migrations/'+f+'.sql','utf8');
+    const statements=migration.match(/CREATE TRIGGER[\s\S]*?END;|(?:CREATE (?!TRIGGER)|ALTER |DROP |INSERT )[\s\S]*?;/g);
+    await db.batch(statements.map(s=>db.prepare(s)));
+  }
+  const authorization='Basic '+Buffer.from('admin:test-password').toString('base64');
+  const send=(path,options)=>runtime.dispatchFetch('https://desk.test'+path,options);
+  const admin=(path,data)=>send(path,{method:data?'POST':'GET',headers:{authorization,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});
+  assert.equal((await send('/api/inbox')).status,401);
+  const cookie=(await send('/api/guest')).headers.get('Set-Cookie').split(';')[0];
+  const form=new FormData();form.set('name','試験');form.set('text','予約を確認したいです。');form.set('nonce','test-1');
+  form.set('file',new Blob([new Uint8Array([137,80,78,71,13,10,26,10,0])],{type:'image/png'}),'sample.png');
+  assert.equal((await send('/api/guest',{method:'POST',headers:{cookie},body:form})).status,200);
+  const inbox=await (await admin('/api/inbox')).json(),id=inbox.chats[0].id,m=inbox.chats[0].messages[0];
+  assert.equal(m.ko,'예약을 확인하고 싶습니다.');
+  const file='/api/files/'+m.file_key;
+  assert.equal((await send(file)).status,404);assert.equal((await send(file,{headers:{cookie}})).status,200);
+  assert.deepEqual(await (await admin('/api/inbox?rev='+inbox.rev)).json(),{unchanged:true});
+  const suggestion=await (await admin('/api/suggest',{id,message:m.id})).json();
+  assert.equal(suggestion.ko,'예약 번호를 알려주시겠어요?');
+  await admin('/api/suggest',{id,message:m.id});assert.equal(calls.length,2);
+  const {ja}=await (await admin('/api/translate',{id,text:suggestion.ko})).json();
+  assert.equal(JSON.parse(calls.at(-1).input).history[0].text,'予約を確認したいです。');
+  const outgoing={id,ko:suggestion.ko,ja,nonce:'test-agent'};
+  await admin('/api/message',outgoing);await admin('/api/message',outgoing);
+  const guest=await (await send('/api/guest?after='+m.id,{headers:{cookie}})).json();
+  assert.equal(guest.messages.length,1);assert.equal(guest.messages[0].ja,ja);
+  const changed=await (await admin('/api/inbox?chat='+id+'&rev='+inbox.rev)).json();
+  assert.equal(changed.delta,true);assert.equal(changed.chats.length,1);
+  unavailable=true;
+  await send('/api/guest',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({text:'金曜の午後です。',nonce:'test-2'})});
+  const latest=(await (await admin('/api/inbox')).json()).chats[0].messages.at(-1);
+  assert.equal(latest.ko,'');assert.equal(latest.ja,'金曜の午後です。');
+  unavailable=false;assert.equal((await admin('/api/retranslate',{id,message:latest.id})).status,200);
+});

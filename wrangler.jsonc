@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "milkyway-japan-desk",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "html_handling": "none", "run_worker_first": ["/", "/index.html", "/api/*", "/customer"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "milkyway-inbox", "database_id": "00000000-0000-0000-0000-000000000001" }
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "milkyway-chat-files", "preview_bucket_name": "milkyway-chat-files-preview" }],
+  "triggers": { "crons": ["* * * * *"] },
+  "keep_vars": true,
+  "vars": { "OPENAI_MODEL": "gpt-4.1" }
+}
